@@ -34,7 +34,6 @@ const ItemImage = ({ item, isSelected, onSelect, tool, onUpdateItem, setIsDraggi
     return '#f87171';
   };
 
-  // 1. 크기 25% 확대 (기존 40 -> 50)
   const size = 50;
   const half = size / 2;
 
@@ -59,30 +58,19 @@ const ItemImage = ({ item, isSelected, onSelect, tool, onUpdateItem, setIsDraggi
         });
       }}
     >
-      {/* 선택 효과: 테두리 */}
+      {/* 선택 효과 */}
       {isSelected && (
         <Rect 
-          x={-half - 4} 
-          y={-half - 4} 
-          width={size + 8} 
-          height={size + 8} 
-          stroke="#ef4444" 
-          strokeWidth={3} 
-          cornerRadius={6} 
-          dash={[6, 3]} 
+          x={-half - 4} y={-half - 4} width={size + 8} height={size + 8} 
+          stroke="#ef4444" strokeWidth={3} cornerRadius={6} dash={[6, 3]} 
         />
       )}
       
-      {/* 3. 유틸리티 배경 추가 (회색 둥근 사각형) */}
+      {/* 유틸리티 배경 */}
       {item.type === 'util' && (
         <Rect
-          width={size}
-          height={size}
-          offsetX={half}
-          offsetY={half}
-          fill="#4b5563" // Gray-600
-          cornerRadius={10}
-          opacity={0.8}
+          width={size} height={size} offsetX={half} offsetY={half}
+          fill="#4b5563" cornerRadius={10} opacity={0.8}
         />
       )}
 
@@ -94,19 +82,19 @@ const ItemImage = ({ item, isSelected, onSelect, tool, onUpdateItem, setIsDraggi
 
       {item.type === 'player' && (
         <>
-          {/* HP Bar (크기 조정됨) */}
+          {/* HP Bar */}
           <Group x={0} y={-half - 10}>
             <Rect x={-half} y={0} width={size} height={6} fill="#1f2937" cornerRadius={3} stroke="black" strokeWidth={0.5} />
             <Rect x={-half} y={0} width={((item.hp || 150) / 150) * size} height={6} fill={getHpColor(item.hp || 150)} cornerRadius={3} />
           </Group>
-          {/* 이름 (폰트 및 위치 조정) */}
+          {/* 이름 */}
           <Text 
             text={item.name || item.label} 
             fontSize={14} fontStyle="bold" fill="white" 
             stroke="black" strokeWidth={3} fillAfterStrokeEnabled={true}
             x={-60} y={half + 8} align="center" width={120}
           />
-          {/* 무기 아이콘 (크기 확대 30->38, 위치 조정) */}
+          {/* 무기 아이콘 */}
           {weaponImage && (
             <Group x={half + 12} y={-half - 8}>
                <Circle radius={20} fill="#1f2937" stroke="white" strokeWidth={1.5} />
@@ -130,7 +118,6 @@ export default function GameCanvas({
   const isDrawing = useRef(false);
 
   const [isDraggingItem, setIsDraggingItem] = useState(false);
-
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [stageScale, setStageScale] = useState(1);
   const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
@@ -198,6 +185,20 @@ export default function GameCanvas({
     }
   };
 
+  // ★ 지우개 충돌 체크 함수 (복구됨) ★
+  const checkEraserCollision = (pos) => {
+    const eraserRadius = 20 / stageScale; // 줌 상태에 따라 지우개 반경 보정
+    const nextLines = lines.filter((line) => {
+      // 선분의 모든 점을 검사하여 지우개 범위 안에 있는지 확인
+      for (let i = 0; i < line.points.length; i += 2) {
+        const dist = Math.sqrt(Math.pow(line.points[i] - pos.x, 2) + Math.pow(line.points[i + 1] - pos.y, 2));
+        if (dist < eraserRadius) return false; // 삭제 대상
+      }
+      return true; // 유지 대상
+    });
+    setLines(nextLines);
+  };
+
   if (stageSize.width === 0 || stageSize.height === 0) {
     return <div ref={containerRef} className="flex-1 bg-gray-900 w-full h-full" />;
   }
@@ -225,36 +226,47 @@ export default function GameCanvas({
           }
         }}
         onWheel={handleWheel}
+        
+        // ★ 마우스 이벤트 복구 ★
         onMouseDown={(e) => {
-          // 2. 배경(Stage) 클릭 시 선택 해제
           if (tool === 'cursor' && e.target === e.target.getStage()) {
             setSelectedId(null);
           }
           if (tool !== 'cursor') {
             isDrawing.current = true;
             const pos = getRelativePointerPosition(e.target.getStage());
-            if (tool === 'brush') setLines([...lines, { tool, points: [pos.x, pos.y], color: brushColor }]);
+            
+            if (tool === 'brush') {
+              setLines([...lines, { tool, points: [pos.x, pos.y], color: brushColor }]);
+            } else if (tool === 'eraser') {
+              checkEraserCollision(pos); // 지우개 작동
+            }
           }
         }}
+        
         onMouseMove={(e) => {
           if (!isDrawing.current) return;
           const pos = getRelativePointerPosition(e.target.getStage());
+          
           if (tool === 'brush') {
             const lastLine = lines[lines.length - 1];
-            lastLine.points = lastLine.points.concat([pos.x, pos.y]);
-            lines.splice(lines.length - 1, 1, lastLine);
-            setLines(lines.concat());
+            if (lastLine) {
+              lastLine.points = lastLine.points.concat([pos.x, pos.y]);
+              lines.splice(lines.length - 1, 1, lastLine);
+              setLines(lines.concat());
+            }
+          } else if (tool === 'eraser') {
+            checkEraserCollision(pos); // 지우개 작동 (드래그 중)
           }
         }}
+        
         onMouseUp={() => isDrawing.current = false}
       >
         <Layer>
-          {/* 2. 빈 땅(배경 Rect) 클릭 시 선택 해제 핸들러 추가 */}
+          {/* 배경 클릭 감지용 투명 사각형 */}
           <Rect 
             x={-5000} y={-5000} width={10000} height={10000} fill="#111" 
-            onMouseDown={() => {
-              if (tool === 'cursor') setSelectedId(null);
-            }}
+            onMouseDown={() => { if (tool === 'cursor') setSelectedId(null); }}
           />
           {Array.from({ length: 100 }).map((_, i) => (
              <Line key={i} points={[i * 100 - 2500, -2500, i * 100 - 2500, 2500]} stroke="#222" strokeWidth={1} />
@@ -274,9 +286,7 @@ export default function GameCanvas({
         <Layer>
           {items.map(item => (
             <ItemImage 
-              key={item.uid} 
-              item={item} 
-              tool={tool} 
+              key={item.uid} item={item} tool={tool} 
               isSelected={selectedId === item.uid} 
               onSelect={setSelectedId} 
               onUpdateItem={onUpdateItem}

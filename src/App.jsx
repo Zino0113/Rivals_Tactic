@@ -1,3 +1,5 @@
+// npm run dev
+
 import React, { useState, useRef, useCallback } from 'react';
 import { MAPS } from './utils/assetLoader';
 import LeftPanel from './components/LeftPanel';
